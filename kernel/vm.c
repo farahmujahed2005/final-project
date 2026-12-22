@@ -145,8 +145,9 @@ walkaddr(pagetable_t pagetable, uint64 va)
 // Helper for vmprint(). Prints kol valid entry in one page-table page,
 // and goes down into the next table for entries that point to one.
 // level: 2 = root, 1 = middle, 0 = bottom.
+// va_so_far: the part of the virtual address chosen by the levels above.
 static void
-vmprint_walk(pagetable_t pagetable, int level)
+vmprint_walk(pagetable_t pagetable, int level, uint64 va_so_far)
 {
   // a page-table page holds 512 entries, check them in order
   for(int i = 0; i < 512; i++){
@@ -157,18 +158,21 @@ vmprint_walk(pagetable_t pagetable, int level)
     if((pte & PTE_V) == 0)
       continue;
 
+    // this entry's index adds 9 more bits to the virtual address
+    uint64 va = va_so_far | ((uint64)i << PXSHIFT(level));
+
     // one " .." at the root, two at the middle, three at the bottom
     int depth = 3 - level;
     for(int d = 0; d < depth; d++)
       printf(" ..");
 
-    // print the raw entry and the physical address stored inside it
-    printf("pte %p pa %p\n", (void *)pte, (void *)PTE2PA(pte));
+    // print the virtual address, the raw entry, and the physical address inside it
+    printf("%p: pte %p pa %p\n", (void *)va, (void *)pte, (void *)PTE2PA(pte));
 
     // no R, W or X bit means this entry points to another table, not a page
     if((pte & (PTE_R | PTE_W | PTE_X)) == 0)
       // go into that table, one level lower
-      vmprint_walk((pagetable_t)PTE2PA(pte), level - 1);
+      vmprint_walk((pagetable_t)PTE2PA(pte), level - 1, va);
   }
 }
 
@@ -178,7 +182,7 @@ vmprint(pagetable_t pagetable) {
   // first line: the address of the root table
   printf("page table %p\n", (void *)pagetable);
   // start walking from the root, which is level 2
-  vmprint_walk(pagetable, 2);
+  vmprint_walk(pagetable, 2, 0);
 }
 #endif
 
