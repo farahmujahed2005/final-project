@@ -142,9 +142,43 @@ walkaddr(pagetable_t pagetable, uint64 va)
 
 
 #if defined(LAB_PGTBL) || defined(SOL_MMAP) || defined(SOL_COW)
+// Helper for vmprint(). Prints kol valid entry in one page-table page,
+// and goes down into the next table for entries that point to one.
+// level: 2 = root, 1 = middle, 0 = bottom.
+static void
+vmprint_walk(pagetable_t pagetable, int level)
+{
+  // a page-table page holds 512 entries, check them in order
+  for(int i = 0; i < 512; i++){
+    // read entry number i
+    pte_t pte = pagetable[i];
+
+    // skip entries that are not in use
+    if((pte & PTE_V) == 0)
+      continue;
+
+    // one " .." at the root, two at the middle, three at the bottom
+    int depth = 3 - level;
+    for(int d = 0; d < depth; d++)
+      printf(" ..");
+
+    // print the raw entry and the physical address stored inside it
+    printf("pte %p pa %p\n", (void *)pte, (void *)PTE2PA(pte));
+
+    // no R, W or X bit means this entry points to another table, not a page
+    if((pte & (PTE_R | PTE_W | PTE_X)) == 0)
+      // go into that table, one level lower
+      vmprint_walk((pagetable_t)PTE2PA(pte), level - 1);
+  }
+}
+
+// Prints the page table tree of a process. Called by the kpgtbl() system call.
 void
 vmprint(pagetable_t pagetable) {
-  // your code here
+  // first line: the address of the root table
+  printf("page table %p\n", (void *)pagetable);
+  // start walking from the root, which is level 2
+  vmprint_walk(pagetable, 2);
 }
 #endif
 
