@@ -133,14 +133,14 @@ found:
   }
 
   // Allocate a page to share the pid with user space.
-if((p->usyscall = (struct usyscall *)kalloc()) == 0){
-  freeproc(p);
-  release(&p->lock);
-  return 0;
-}
-// kalloc() leaves junk in the page, so clear it first, then store the pid.
-memset(p->usyscall, 0, PGSIZE);
-p->usyscall->pid = p->pid;
+  if((p->usyscall = (struct usyscall *)kalloc()) == 0){
+    freeproc(p);
+    release(&p->lock);
+    return 0;
+  }
+  // kalloc() leaves junk in the page, so clear it first, then store the pid.
+  memset(p->usyscall, 0, PGSIZE);
+  p->usyscall->pid = p->pid;
 
   // An empty user page table.
   p->pagetable = proc_pagetable(p);
@@ -217,6 +217,16 @@ proc_pagetable(struct proc *p)
     return 0;
   }
 
+  // map the usyscall page just below the trapframe page.
+  // PTE_U lets user code read it. No PTE_W or PTE_X, so it is read-only.
+  if(mappages(pagetable, USYSCALL, PGSIZE,
+              (uint64)(p->usyscall), PTE_R | PTE_U) < 0){
+    uvmunmap(pagetable, TRAPFRAME, 1, 0);
+    uvmunmap(pagetable, TRAMPOLINE, 1, 0);
+    uvmfree(pagetable, 0);
+    return 0;
+  }
+
   return pagetable;
 }
 
@@ -227,6 +237,9 @@ proc_freepagetable(pagetable_t pagetable, uint64 sz)
 {
   uvmunmap(pagetable, TRAMPOLINE, 1, 0);
   uvmunmap(pagetable, TRAPFRAME, 1, 0);
+
+  // only remove the mapping here; freeproc() frees the page itself.
+  uvmunmap(pagetable, USYSCALL, 1, 0);
   uvmfree(pagetable, sz);
 }
 
