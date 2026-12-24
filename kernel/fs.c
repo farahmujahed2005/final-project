@@ -439,6 +439,50 @@ bmap(struct inode *ip, uint bn)
     brelse(bp);
     return addr;
   }
+   bn -= NINDIRECT;
+
+  if(bn < NDINDIRECT){
+    // Doubly-indirect: addrs[NDIRECT+1] points to a block of 256 addresses,
+    // and each of those points to another block of 256 data-block addresses.
+    uint first = bn / NINDIRECT;   // which entry in the first-level block
+    uint second = bn % NINDIRECT;  // which entry in the second-level block
+
+    // Load the first-level block, allocating if necessary.
+    if((addr = ip->addrs[NDIRECT+1]) == 0){
+      addr = balloc(ip->dev);
+      if(addr == 0)
+        return 0;
+      ip->addrs[NDIRECT+1] = addr;
+    }
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data;
+
+    // Find the second-level block, allocating if necessary.
+    if((addr = a[first]) == 0){
+      addr = balloc(ip->dev);
+      if(addr == 0){
+        brelse(bp);
+        return 0;
+      }
+      a[first] = addr;
+      log_write(bp);
+    }
+    brelse(bp);
+
+    // Load the second-level block and find the data block.
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data;
+    if((addr = a[second]) == 0){
+      addr = balloc(ip->dev);
+      if(addr){
+        a[second] = addr;
+        log_write(bp);
+      }
+    }
+    brelse(bp);
+    return addr;
+  }
+
 
   panic("bmap: out of range");
 }
